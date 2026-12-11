@@ -1,0 +1,254 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official Gel image
+    # (geldata/gel on Docker
+    # Hub, the Gel project's
+    # own image; Gel was
+    # formerly EdgeDB),
+    # version-pinned to the
+    # 7.1 tag for amd64 and
+    # arm64 (verified from the
+    # registry manifest), not
+    # latest. The image is
+    # bundled unmodified. Gel
+    # is a graph-relational
+    # database built on an
+    # embedded PostgreSQL
+    # server, in one container
+    # on this one port: no
+    # external database is
+    # needed. Gel is
+    # Apache-2.0 licensed,
+    # bundled dependencies
+    # under their own
+    # licences, and the Gel
+    # and EdgeDB names are
+    # trademarks of their
+    # owners (see the .lang,
+    # disclosed in all 26
+    # languages).
+    image: geldata/gel:7.1
+    container_name: __APP_ID__
+    restart: unless-stopped
+    # The TOS data folder is
+    # mounted at /var/lib/gel.
+    # The database itself
+    # (embedded PostgreSQL
+    # data, the generated TLS
+    # certificate and key)
+    # lives in its data
+    # subfolder, and the
+    # generated admin password
+    # in admin-password.txt
+    # beside it (see below).
+    # An empty folder is safe:
+    # first start bootstraps
+    # the instance (verified
+    # live). Privacy: anyone
+    # who can read the app
+    # data folder can read
+    # the whole database and
+    # the admin password, so
+    # keep it private and back
+    # it up. Deleting the app
+    # data folder deletes the
+    # database (disclosed in
+    # all 26 languages).
+    volumes:
+      - /Volume1/DockerAppData/__APP_ID__/data:/var/lib/gel
+    # Gel port only (5656
+    # inside the container,
+    # Gel's own port) at
+    # <NAS>:18456: the admin
+    # UI is at /ui, health at
+    # /server/status/ready and
+    # the Gel binary protocol
+    # for clients and the CLI
+    # on the same port. The
+    # HTTP endpoint security
+    # is "optional" (the
+    # official Docker image
+    # default), so the UI
+    # answers on both plain
+    # HTTP and HTTPS with the
+    # self-signed certificate
+    # generated on first start
+    # (browsers warn until you
+    # trust it); plain HTTP
+    # sends the admin password
+    # unencrypted, so prefer
+    # HTTPS and use a trusted
+    # LAN only, never expose
+    # it to the internet. The
+    # binary protocol requires
+    # TLS: clients connect
+    # with tls_security
+    # insecure or trust the
+    # certificate in
+    # data/edbtlscert.pem in
+    # the app data folder.
+    # This is the only
+    # published port.
+    ports:
+      - "18456:5656"
+    # Database directory,
+    # self-signed certificate
+    # generation, admin UI
+    # enabled, endpoint
+    # security as above, and
+    # the generated
+    # certificate is kept out
+    # of the container log.
+    # No credential is set
+    # here: the wrapper below
+    # generates it.
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      - no_proxy=127.0.0.1,localhost
+      - GEL_SERVER_DATADIR=/var/lib/gel/data
+      - GEL_SERVER_TLS_CERT_MODE=generate_self_signed
+      - GEL_SERVER_ADMIN_UI=enabled
+      - GEL_SERVER_HTTP_ENDPOINT_SECURITY=optional
+      - GEL_SERVER_BINARY_ENDPOINT_SECURITY=tls
+      - GEL_DOCKER_SHOW_GENERATED_CERT=never
+    # user: "0:0" is
+    # DELIBERATE for the start
+    # wrapper only: it must
+    # generate the admin
+    # password in the TOS data
+    # folder (which a
+    # root-owned folder would
+    # make unwritable for the
+    # image's gel user) and
+    # hand it to uid 999, then
+    # the official entrypoint
+    # chowns the data
+    # directory and drops
+    # privileges with gosu;
+    # Gel and its embedded
+    # PostgreSQL run as the
+    # unprivileged gel user
+    # uid/gid 999 (verified
+    # live). No privileged
+    # mode, host networking or
+    # device access is needed
+    # (5656 is above the
+    # privileged port range).
+    # This root-start reason
+    # is disclosed in the
+    # .lang in all 26
+    # languages and in the
+    # submission Remarks.
+    user: "0:0"
+    # No credential is
+    # packaged. On first start
+    # the wrapper generates a
+    # random 36-character
+    # password with openssl
+    # (present in the image,
+    # verified live), stores
+    # it in admin-password.txt
+    # in the TOS data folder
+    # (mode 600, owner uid
+    # 999) and passes it to
+    # the official entrypoint
+    # as
+    # GEL_SERVER_PASSWORD_FILE,
+    # which sets it as the
+    # "admin" superuser
+    # password at bootstrap.
+    # Sign in to the admin UI
+    # as user "admin" with
+    # that password; there is
+    # no fixed default
+    # credential (verified
+    # live: "admin"/"password"
+    # are rejected). Keep
+    # admin-password.txt
+    # private and backed up:
+    # anyone who can read it
+    # is a database
+    # superuser, and deleting
+    # it does not reset the
+    # password. The password
+    # is kept out of the
+    # container log (verified
+    # live). Third-party API
+    # disclosure: by default
+    # this package makes no
+    # third-party API calls
+    # and sends no analytics
+    # or telemetry. Only if
+    # the admin enables the
+    # optional extensions and
+    # configures them does
+    # Gel connect out: the
+    # ext::ai extension to
+    # the configured AI
+    # provider (OpenAI,
+    # Anthropic, Mistral, a
+    # custom provider or
+    # Ollama) with the API
+    # secret the admin
+    # entered, sending the
+    # text to embed or the
+    # RAG prompt; the ext::auth
+    # extension to the
+    # configured OAuth/OIDC
+    # provider, SMTP server
+    # or webhook URL; and
+    # EdgeQL code the admin
+    # writes can make HTTP
+    # requests to URLs it
+    # names. None of these is
+    # enabled or configured
+    # by this package
+    # (disclosed in the .lang
+    # in all 26 languages).
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mkdir -p /var/lib/gel/data
+        if [ ! -s /var/lib/gel/admin-password.txt ]; then
+          openssl rand -hex 18 > /var/lib/gel/admin-password.txt
+          chmod 600 /var/lib/gel/admin-password.txt
+          chown 999:999 /var/lib/gel/admin-password.txt
+        fi
+        export GEL_SERVER_PASSWORD_FILE=/var/lib/gel/admin-password.txt
+        exec docker-entrypoint.sh server
+    # Healthcheck asks Gel's
+    # own readiness endpoint
+    # over HTTPS with curl
+    # (present in the image;
+    # -k because the
+    # certificate is
+    # self-signed) and
+    # requires its "OK"
+    # answer, so it passes
+    # only once the database
+    # is ready. Proxy
+    # variables are unset
+    # first so the probe
+    # always goes directly to
+    # loopback. Verified live:
+    # exit 0 against the
+    # running server, exit 1
+    # against a wrong port.
+    # First bootstrap takes
+    # about a minute, hence
+    # the long start period.
+    healthcheck:
+      test: ["CMD-SHELL", "unset http_proxy https_proxy HTTP_PROXY HTTPS_PROXY; curl -kfsS https://127.0.0.1:5656/server/status/ready >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+
+x-app-meta:
+  web:
+    port: 18456
+    protocol: http
