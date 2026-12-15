@@ -113,35 +113,15 @@ services:
       - GEL_SERVER_HTTP_ENDPOINT_SECURITY=optional
       - GEL_SERVER_BINARY_ENDPOINT_SECURITY=tls
       - GEL_DOCKER_SHOW_GENERATED_CERT=never
-    # user: "0:0" is
-    # DELIBERATE for the start
-    # wrapper only: it must
-    # generate the admin
-    # password in the TOS data
-    # folder (which a
-    # root-owned folder would
-    # make unwritable for the
-    # image's gel user) and
-    # hand it to uid 999, then
-    # the official entrypoint
-    # chowns the data
-    # directory and drops
-    # privileges with gosu;
-    # Gel and its embedded
-    # PostgreSQL run as the
-    # unprivileged gel user
-    # uid/gid 999 (verified
-    # live). No privileged
-    # mode, host networking or
-    # device access is needed
-    # (5656 is above the
-    # privileged port range).
-    # This root-start reason
-    # is disclosed in the
-    # .lang in all 26
-    # languages and in the
-    # submission Remarks.
-    user: "0:0"
+    # V1 remediation 2026-12-15 (campaign batch B4): runs as
+    # uid/gid 999 (gel), the image's own user. The TOS
+    # installer chowns the app data folder (/var/lib/gel) to
+    # this UID, so the wrapper no longer needs root to
+    # generate the admin password or hand it to uid 999. The
+    # official entrypoint's own chown/gosu step is now a
+    # no-op for this UID; if it aborts on it, that must be
+    # caught at launch verification.
+    user: "999:999"
     # No credential is
     # packaged. On first start
     # the wrapper generates a
@@ -216,7 +196,6 @@ services:
         if [ ! -s /var/lib/gel/admin-password.txt ]; then
           openssl rand -hex 18 > /var/lib/gel/admin-password.txt
           chmod 600 /var/lib/gel/admin-password.txt
-          chown 999:999 /var/lib/gel/admin-password.txt
         fi
         export GEL_SERVER_PASSWORD_FILE=/var/lib/gel/admin-password.txt
         exec docker-entrypoint.sh server
